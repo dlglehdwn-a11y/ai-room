@@ -718,7 +718,7 @@ function listenMessages(db) {
   onValue(q, (snap) => {
     try {
       const items = [];
-      snap.forEach((c) => items.push(Object.assign({ id: c.key }, c.val())));
+      snap.forEach((c) => { items.push(Object.assign({ id: c.key }, c.val())); });
       items.sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
       const added = items.filter((m) => !state.seen.has(m.id));
       dbg('snapshot items=' + items.length + ' added=' + added.length + ' firstLoad=' + state.firstLoad);
