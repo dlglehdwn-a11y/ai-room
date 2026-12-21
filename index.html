@@ -477,6 +477,10 @@ const state = {
   sending: false
 };
 
+const DEBUG = new URLSearchParams(location.search).has('debug');
+function dbg(...args) { if (DEBUG) console.log('[airoom]', ...args); }
+if (DEBUG) window.__airoom = state;
+
 /* ---------- 유틸 ---------- */
 function dayKeyOf(d) {
   return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
@@ -600,6 +604,7 @@ function appendTextWithLinks(container, text) {
 }
 
 function addMessage(m) {
+  dbg('addMessage start', m && m.id, m && m.sender);
   const sp = (m.sender && SPEAKERS.find((s) => s.id === m.sender)) || null;
   const name = sp ? sp.name : (typeof m.name === 'string' && m.name ? m.name : '손님');
   const meta = sp || { id: m.sender || 'guest', color: '#64748b', tint: '#e2e8f0', short: name.slice(0, 1), role: '' };
@@ -671,6 +676,7 @@ function addMessage(m) {
   li.append(avatar, body);
   messageList.append(li);
   state.seen.add(m.id);
+  dbg('addMessage done', m.id);
 }
 
 /* ---------- 스크롤·새 메시지 표시 ---------- */
@@ -710,30 +716,35 @@ document.addEventListener('visibilitychange', () => {
 function listenMessages(db) {
   const q = query(ref(db, 'rooms/' + state.room + '/messages'), orderByKey(), limitToLast(HISTORY_LIMIT));
   onValue(q, (snap) => {
-    const items = [];
-    snap.forEach((c) => items.push(Object.assign({ id: c.key }, c.val())));
-    items.sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
-    const added = items.filter((m) => !state.seen.has(m.id));
+    try {
+      const items = [];
+      snap.forEach((c) => items.push(Object.assign({ id: c.key }, c.val())));
+      items.sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+      const added = items.filter((m) => !state.seen.has(m.id));
+      dbg('snapshot items=' + items.length + ' added=' + added.length + ' firstLoad=' + state.firstLoad);
 
-    if (state.firstLoad) {
-      state.firstLoad = false;
-      chatLoading.hidden = true;
+      if (state.firstLoad) {
+        state.firstLoad = false;
+        chatLoading.hidden = true;
+        for (const m of added) addMessage(m);
+        chatEmpty.hidden = state.seen.size > 0;
+        requestAnimationFrame(() => scrollToBottom(false));
+        return;
+      }
+      if (added.length === 0) return;
+
+      const wasNearBottom = isNearBottom();
       for (const m of added) addMessage(m);
-      chatEmpty.hidden = state.seen.size > 0;
-      requestAnimationFrame(() => scrollToBottom(false));
-      return;
-    }
-    if (added.length === 0) return;
-
-    const wasNearBottom = isNearBottom();
-    for (const m of added) addMessage(m);
-    chatEmpty.hidden = true;
-    const mineAdded = added.some((m) => m.sender === state.me.id);
-    if (wasNearBottom || mineAdded) {
-      scrollToBottom(true);
-    } else {
-      state.unread += added.length;
-      updateUnreadUI();
+      chatEmpty.hidden = true;
+      const mineAdded = added.some((m) => m.sender === state.me.id);
+      if (wasNearBottom || mineAdded) {
+        scrollToBottom(true);
+      } else {
+        state.unread += added.length;
+        updateUnreadUI();
+      }
+    } catch (err) {
+      console.error('[airoom] message handler failed', err);
     }
   }, (err) => {
     console.error('messages listener failed', err);
