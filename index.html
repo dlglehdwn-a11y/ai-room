@@ -527,6 +527,13 @@ function initialMe(asParam) {
   return SPEAKERS.find((s) => s.id === DEFAULT_SPEAKER_ID) || SPEAKERS[0];
 }
 
+/* '무무로' / '동주 님으로' — 받침에 맞춘 조사 */
+function withRo(name) {
+  const c = name.charCodeAt(name.length - 1);
+  if (c >= 0xac00 && c <= 0xd7a3) return name + (((c - 0xac00) % 28) ? '으로' : '로');
+  return name + (/[LMN]$/.test(name) ? '으로' : '로');
+}
+
 /* ---------- 화자 칩 ---------- */
 function renderSpeakerChips() {
   speakerBar.innerHTML = '';
@@ -536,7 +543,7 @@ function renderSpeakerChips() {
     b.className = 'chip';
     b.dataset.speaker = sp.id;
     b.setAttribute('role', 'radio');
-    b.setAttribute('aria-label', sp.name + '로 말하기');
+    b.setAttribute('aria-label', withRo(sp.name) + ' 말하기');
     b.setAttribute('aria-checked', String(sp.id === state.me.id));
     b.style.setProperty('--c', sp.color);
     b.style.setProperty('--tint', sp.tint);
@@ -993,6 +1000,11 @@ function initChat(room, asParam) {
 
   initPresence(state.db);
   listenMessages(state.db);
+
+  if (window.matchMedia && window.matchMedia('(pointer: coarse)').matches) {
+    input.setAttribute('placeholder', '메시지를 입력하세요');
+  }
+  input.focus({ preventScroll: true });
 }
 
 (function boot() {
